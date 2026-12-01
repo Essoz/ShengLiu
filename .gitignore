@@ -1,0 +1,15 @@
+.DS_Store
+.build/
+dist/
+__pycache__/
+*.py[cod]
+.venv/
+.env
+.env.*
+!.env.example
+*.app/
+*.dmg
+*.safetensors
+*.zip
+*.zip.part*
+Test-results/
