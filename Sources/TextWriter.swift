@@ -33,15 +33,8 @@ final class TextWriter {
     private var directAttempts = 0
     private var nextDirectAttempt: TimeInterval = 0
     private var directConfirmedAt: TimeInterval?
-    private var revisionOwned: OwnedText?
-    private var revisionQueued = ""
-    private var revisionNext: OwnedText?
-    private var revisionPlan: InsertionPlan?
-    private var revisionBefore: (text: String, selection: NSRange)?
-    private var revisionSent = false
-    private var revisionConfirmedAt: TimeInterval?
-    private var revisionUnchangedSince: TimeInterval?
     private(set) var supportsRevision = false
+    private var useFinalizedPastes = false
     private(set) var hasUnverifiedDelivery = false
     var deliveryHint: String? {
         if supportsRevision { return "句尾可修订 · ⌃⌥空格确认并结束" }
@@ -140,110 +133,13 @@ final class TextWriter {
         stopWriting()
         onInterruption?(message)
     }
-    // Called before the first transcript. Opaque editors receive only completed
-    // passages, while readable editors can replace this recording's owned tail.
-    func enableRevisions() {
-        if !isCompatibility { supportsRevision = true; return }
-        guard let target, Self.settable(target, kAXSelectedTextRangeAttribute),
-              let text = Self.attribute(target, kAXValueAttribute) as? String,
-              let range = Self.selectedRange(target),
-              let owned = try? OwnedText(original: text, selection: range) else { return }
-        revisionOwned = owned; supportsRevision = true
+    // Only our NSTextView has a synchronous, reliable text/selection contract.
+    // Browser AX settable flags do not prove that live tail replacement works.
+    func enableSentenceWriting() {
+        supportsRevision = localView != nil
+        useFinalizedPastes = !supportsRevision
     }
 
-    private func updateRevision(_ text: String) throws {
-        guard text != revisionQueued else { return }
-        if let interrupted { throw VoiceError.message(interrupted) }
-        revisionQueued = text
-        ClipboardPasteQueue.shared.enqueue(owner: pasteOwner, text: text, validate: { [weak self] in
-            guard let self else { throw VoiceError.message("输入已取消。") }
-            try self.validateCompatibility()
-        }, replacesPending: true, clipboardText: { [weak self] in
-            self?.revisionPlan?.replacement ?? ""
-        }, prepare: { [weak self] desired in
-            guard let self, var owned = self.revisionOwned, let target = self.target,
-                  let actual = Self.attribute(target, kAXValueAttribute) as? String,
-                  let caret = Self.selectedRange(target) else {
-                throw VoiceError.message("暂时无法回读输入框，已停止修订。")
-            }
-            self.revisionPlan = try owned.plan(text: desired, actual: actual, caret: caret)
-            self.revisionBefore = (actual, caret)
-            owned.commit(desired); self.revisionNext = owned
-            self.revisionSent = false; self.revisionConfirmedAt = nil
-            self.revisionUnchangedSince = nil
-            return self.revisionPlan != nil
-        }, post: { [weak self] _ in
-            guard let self else { throw VoiceError.message("输入已取消。") }
-            try self.postRevision()
-        }, receipt: { [weak self] in
-            guard let self else { throw VoiceError.message("输入已取消。") }
-            return try self.revisionReceived()
-        }, canRetry: { [weak self] in
-            guard let self, let target = self.target,
-                  let before = self.revisionBefore, let plan = self.revisionPlan,
-                  Self.attribute(target, kAXValueAttribute) as? String == before.text,
-                  Self.selectedRange(target) == plan.range else { return false }
-            let now = ProcessInfo.processInfo.systemUptime
-            guard let since = self.revisionUnchangedSince else {
-                self.revisionUnchangedSince = now; return false
-            }
-            return now - since >= 0.3
-        }, result: { [weak self] result in
-            guard let self else { return }
-            if case .success = result { self.revisionOwned = self.revisionNext }
-            self.revisionNext = nil; self.revisionPlan = nil; self.revisionBefore = nil
-            if case .failure(let error) = result { self.interrupt(error.localizedDescription) }
-        })
-    }
-
-    private func setRevisionRange(_ range: NSRange, on target: AXUIElement) throws {
-        var selected = CFRange(location: range.location, length: range.length)
-        guard let value = AXValueCreate(.cfRange, &selected),
-              AXUIElementSetAttributeValue(target, kAXSelectedTextRangeAttribute as CFString, value) == .success,
-              Self.selectedRange(target) == range else {
-            throw VoiceError.message("输入框未接受句尾选区，已停止修订。")
-        }
-    }
-
-    private func postRevision() throws {
-        guard let plan = revisionPlan else { return }
-        guard let target, let before = revisionBefore,
-              Self.attribute(target, kAXValueAttribute) as? String == before.text,
-              Self.selectedRange(target) == (revisionSent ? plan.range : before.selection) else {
-            throw VoiceError.message("输入内容或光标已改变，已停止修订。")
-        }
-        try setRevisionRange(plan.range, on: target)
-        guard Self.attribute(target, kAXValueAttribute) as? String == before.text else {
-            throw VoiceError.message("输入内容已改变，已停止修订。")
-        }
-        if safariContinuity { focusSnapshot = Self.snapshot(target) }
-        expectedPasteSnapshot = focusSnapshot
-        expectedPasteSnapshot?.text = revisionNext?.expected
-        expectedPasteSnapshot?.selection = revisionNext?.expectedSelection
-        expectedPasteExpires = ProcessInfo.processInfo.systemUptime + 8
-        try ClipboardPasteQueue.postPaste(to: targetPID, deleting: plan.replacement.isEmpty)
-        revisionSent = true
-    }
-
-    private func revisionReceived() throws -> Bool? {
-        guard let next = revisionNext else { return false }
-        try validateCompatibility()
-        guard let target, let actual = Self.attribute(target, kAXValueAttribute) as? String else { return false }
-        if actual != next.expected {
-            revisionConfirmedAt = nil
-            return false
-        }
-        let now = ProcessInfo.processInfo.systemUptime
-        if revisionConfirmedAt == nil {
-            try setRevisionRange(next.expectedSelection, on: target)
-            revisionConfirmedAt = now
-            return false
-        }
-        guard Self.selectedRange(target) == next.expectedSelection else {
-            throw VoiceError.message("光标已改变，已停止修订。")
-        }
-        return now - revisionConfirmedAt! >= 0.35
-    }
     private func removeGuards() {
         if let inputMonitor { NSEvent.removeMonitor(inputMonitor); self.inputMonitor = nil }
         if let activationObserver { NSWorkspace.shared.notificationCenter.removeObserver(activationObserver); self.activationObserver = nil }
@@ -317,7 +213,6 @@ final class TextWriter {
         _ = try owned.plan(text: owned.inserted, actual: text, caret: caret)
     }
     func update(_ text: String) throws {
-        if supportsRevision && isCompatibility { try updateRevision(text); return }
         if isCompatibility {
             if text == appendOnly.queued { return }
             if let interrupted { throw VoiceError.message(interrupted) }
@@ -399,7 +294,7 @@ final class TextWriter {
     private func prepareDelivery(_ payload: String) throws -> Bool {
         pendingDirect = nil; directAttempts = 0; directConfirmedAt = nil
         pasteBefore = nil; pasteUnchangedSince = nil; pasteRetried = false
-        if let target, ["AXTextField", "AXTextArea"].contains(Self.attribute(target, kAXRoleAttribute) as? String ?? ""),
+        if !useFinalizedPastes, let target, ["AXTextField", "AXTextArea"].contains(Self.attribute(target, kAXRoleAttribute) as? String ?? ""),
            let actual = Self.attribute(target, kAXValueAttribute) as? String,
            let selection = Self.selectedRange(target) {
             let method: DirectMethod? = Self.settable(target, kAXSelectedTextRangeAttribute) && Self.settable(target, kAXSelectedTextAttribute)

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Download, verify and install a pinned release. No app is launched.
 set -euo pipefail
-VERSION="${1:-0.1.12}"
+VERSION="${1:-0.1.13}"
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { printf 'Invalid version\n' >&2; exit 1; }
 [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || { printf 'Apple Silicon macOS is required.\n' >&2; exit 1; }
 BASE="https://github.com/Essoz/ShengLiu/releases/download/v$VERSION"

@@ -63,8 +63,6 @@ final class ClipboardPasteQueue {
     private struct Job {
         let owner: UUID
         let text: String
-        let replacesPending: Bool
-        let clipboardText: (() -> String)?
         let validate: () throws -> Void
         // Prepare the complete merged payload; false bypasses the clipboard.
         let prepare: ((String) throws -> Bool)?
@@ -95,25 +93,18 @@ final class ClipboardPasteQueue {
         self.board = board; self.schedule = schedule; self.modifiersDown = modifiersDown
     }
     func enqueue(owner: UUID, text: String, validate: @escaping () throws -> Void,
-                 replacesPending: Bool = false, clipboardText: (() -> String)? = nil,
                  prepare: ((String) throws -> Bool)? = nil,
                  post: @escaping (String) throws -> Void, receipt: (() throws -> Bool?)? = nil,
                  canRetry: (() throws -> Bool)? = nil,
                  result: @escaping (Result<Void, Error>) -> Void) {
-        guard !text.isEmpty || replacesPending else { return }
+        guard !text.isEmpty else { return }
         // Decoding may outrun an editor's paste consumption. Merge only unsent
         // suffixes from the same recording; never overlap clipboard leases.
-        if jobs.last?.owner == owner, jobs.last?.replacesPending == replacesPending, let previous = jobs.popLast() {
-            jobs.append(Job(owner: owner, text: replacesPending ? text : previous.text + text,
-                            replacesPending: replacesPending, clipboardText: clipboardText,
-                            validate: validate, prepare: prepare, post: post, receipt: receipt, canRetry: canRetry,
-                            result: { outcome in
-                                if !replacesPending { previous.result(outcome) }
-                                result(outcome)
-                            }))
+        if jobs.last?.owner == owner, let previous = jobs.popLast() {
+            jobs.append(Job(owner: owner, text: previous.text + text, validate: validate, prepare: prepare, post: post, receipt: receipt, canRetry: canRetry,
+                            result: { outcome in previous.result(outcome); result(outcome) }))
         } else {
-            jobs.append(Job(owner: owner, text: text, replacesPending: replacesPending, clipboardText: clipboardText,
-                            validate: validate, prepare: prepare, post: post, receipt: receipt, canRetry: canRetry, result: result))
+            jobs.append(Job(owner: owner, text: text, validate: validate, prepare: prepare, post: post, receipt: receipt, canRetry: canRetry, result: result))
         }
         pump()
     }
@@ -151,7 +142,7 @@ final class ClipboardPasteQueue {
         do {
             try job.validate()
             let usesClipboard = try job.prepare?(job.text) ?? true
-            if usesClipboard { lease = try PasteboardLease(board: board, text: job.clipboardText?() ?? job.text) }
+            if usesClipboard { lease = try PasteboardLease(board: board, text: job.text) }
             try job.validate()
             try job.post(job.text)
             // Keep the clipboard lease until readable editors acknowledge the
@@ -201,14 +192,13 @@ final class ClipboardPasteQueue {
         if !cancelled { job?.result(result) }
         notifyDrained(); pump()
     }
-    static func postPaste(to pid: pid_t, deleting: Bool = false) throws {
-        let key: CGKeyCode = deleting ? 51 : 9
-        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: true),
-              let up = CGEvent(keyboardEventSource: nil, virtualKey: key, keyDown: false) else {
+    static func postPaste(to pid: pid_t) throws {
+        guard let down = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: true),
+              let up = CGEvent(keyboardEventSource: nil, virtualKey: 9, keyDown: false) else {
             throw VoiceError.message("无法发送粘贴操作，已停止写入。")
         }
         for event in [down, up] {
-            event.flags = deleting ? [] : .maskCommand
+            event.flags = .maskCommand
             event.setIntegerValueField(.eventSourceUserData, value: eventTag)
             event.postToPid(pid)
         }

@@ -4,9 +4,10 @@ SOURCE_DIR="$(cd "$(dirname "$0")" && pwd)"
 TASK_DIR="$SOURCE_DIR"
 APP_DIR="$TASK_DIR/dist/ShengLiu.app"
 BUILD_DIR="$TASK_DIR/.build/build"
-mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$BUILD_DIR/module-cache"
+MODULE_CACHE="${SHENGLIU_MODULE_CACHE:-$BUILD_DIR/module-cache}"
+mkdir -p "$APP_DIR/Contents/MacOS" "$APP_DIR/Contents/Resources" "$MODULE_CACHE"
 swiftc -O -swift-version 5 -target arm64-apple-macosx14.0 \
-  -sdk "$(xcrun --show-sdk-path)" -module-cache-path "$BUILD_DIR/module-cache" \
+  -sdk "$(xcrun --show-sdk-path)" -module-cache-path "$MODULE_CACHE" \
   "$SOURCE_DIR"/Sources/*.swift -o "$APP_DIR/Contents/MacOS/ShengLiu"
 cp "$SOURCE_DIR/asr_worker.py" "$APP_DIR/Contents/Resources/asr_worker.py"
 cp "$SOURCE_DIR/sentence_polisher.py" "$APP_DIR/Contents/Resources/sentence_polisher.py"

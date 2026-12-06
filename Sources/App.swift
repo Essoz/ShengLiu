@@ -227,7 +227,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     throw VoiceError.message("测试输入框已改变，回放未开始。")
                 }
                 let writer = TextWriter(); try writer.begin(expectedPID: pid,
-                    preferCompatibility: self.defaults.integer(forKey: "inputMode") == 0, allowFallback: attempt >= 3)
+                    preferCompatibility: self.writingEnabled || self.defaults.integer(forKey: "inputMode") == 0, allowFallback: attempt >= 3)
                 self.focusAttempt = nil; self.start(with: writer)
             } catch {
                 if attempt < 3 { self.resolveTarget(pid: pid, token: token, attempt: attempt + 1) }
@@ -245,7 +245,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         do {
             try newWriter.validate()
             writer?.stopWriting(); writer = newWriter
-            if writingEnabled { newWriter.enableRevisions() }
+            if writingEnabled { newWriter.enableSentenceWriting() }
             newWriter.onInterruption = { [weak self] message in self?.pauseWriting(message) }
             recordingID = UUID().uuidString; finalText = ""; previewText = ""; pausedWriting = false
             pauseReason = nil; hud.hintField.toolTip = nil
@@ -652,10 +652,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         modelPopup = NSPopUpButton(); modelPopup.addItems(withTitles: ["Qwen3-ASR 1.7B · 8-bit · 准确优先", "Qwen3-ASR 0.6B · 8-bit · 轻量"])
         modelPopup.selectItem(at: modelName.contains("1.7") ? 0 : 1)
         idlePopup = NSPopUpButton(); idlePopup.addItems(withTitles: ["空闲 30 秒后释放模型", "空闲 5 分钟后释放模型"]); idlePopup.selectItem(at: defaults.integer(forKey: "idleDelay"))
-        writingCheckbox = NSButton(checkboxWithTitle: "本地句子整理 · 句尾可修订", target: nil, action: nil)
+        writingCheckbox = NSButton(checkboxWithTitle: "本地句子整理", target: nil, action: nil)
         writingCheckbox.state = (defaults.object(forKey: "sentenceWriting") as? Bool ?? true) ? .on : .off
         localGroup = stack([modelPopup, idlePopup, writingCheckbox,
-            label("整理标点、大小写和重复词。无法修订的输入框在片段确认后写入。", size: 11, color: .secondaryLabelColor),
+            label("整理标点、大小写和重复词。外部输入框在停顿整理后写入。", size: 11, color: .secondaryLabelColor),
             label("音频与文字在本机处理，结束后丢弃。", color: .secondaryLabelColor)])
         workspace = field("百炼工作空间 ID", value: defaults.string(forKey: "workspace") ?? "")
         regionPopup = NSPopUpButton(); regionPopup.addItems(withTitles: ["中国北京", "新加坡"]); regionPopup.selectItem(at: defaults.integer(forKey: "region"))

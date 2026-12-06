@@ -10,15 +10,15 @@
 - **轻松上手** — 安装包附带运行环境和模型，自动安装器负责下载与校验。完成首次系统授权后，按快捷键就能说。
 - **忠实原话** — 保留中英混合、你的用词和语序。句子整理只调整标点、大小写，以及有限的重复和犹豫词；改动未通过内容保留检查时采用原转写。也可以关闭整理。
 
-[下载安装器](https://github.com/Essoz/ShengLiu/releases/download/v0.1.12/ShengLiu-Installer-v0.1.12.zip) · [全部下载与发布说明](https://github.com/Essoz/ShengLiu/releases/tag/v0.1.12)
+[下载安装器](https://github.com/Essoz/ShengLiu/releases/download/v0.1.13/ShengLiu-Installer-v0.1.13.zip) · [全部下载与发布说明](https://github.com/Essoz/ShengLiu/releases/tag/v0.1.13)
 
-**当前为 v0.1.12 预发布。** 新版已完成编译和打包检查。句子整理的实际质量、延迟、内存峰值和浏览器兼容性仍需要更多使用反馈。
+**当前为 v0.1.13 预发布。** 修复 0.1.12 的外部输入框句尾选区回归；旧版用户请升级。新版已完成编译和打包检查。句子整理的实际质量、延迟、内存峰值和浏览器兼容性仍需要更多使用反馈。
 
 ## 功能
 
 - 本地 Qwen3-ASR 1.7B / 0.6B，8-bit 量化，可在设置中选择。
 - 本地 Qwen3 0.6B、4-bit 句子整理，调整标点、大小写及有限的重复和犹豫词。
-- 支持读取文字和设置选区的输入框可以修订本次语音的末尾。其他输入框在停顿整理完成后粘贴。
+- 练习本可以修订本次语音的末尾。外部输入框在停顿整理完成后追加粘贴，不依赖设置句尾选区。
 - 中英混合保留原文。整理结果须通过词序和内容保留检查，未通过时采用原转写。
 - 可拖动、可关闭的悬浮窗。macOS 26+ 使用 Liquid Glass。
 - 英文专名拼写设置、练习本，以及可选的阿里云千问实时 API。
@@ -27,7 +27,7 @@
 
 需要 Apple Silicon Mac。应用编译目标为 macOS 14+，各旧版系统的兼容性尚未逐一验证。构建应用需要 macOS 26 SDK 或更新版本，以编译 Liquid Glass 界面。
 
-下载 [ShengLiu-Installer-v0.1.12.zip](https://github.com/Essoz/ShengLiu/releases/download/v0.1.12/ShengLiu-Installer-v0.1.12.zip)，解压后双击 **Install-ShengLiu.command**。安装器会打开终端，自动下载、校验完整 App，并安装到 `~/Applications/ShengLiu.app`。下载阶段需要联网和约 12 GB 临时空间，已有安装会先保留为备份。
+下载 [ShengLiu-Installer-v0.1.13.zip](https://github.com/Essoz/ShengLiu/releases/download/v0.1.13/ShengLiu-Installer-v0.1.13.zip)，解压后双击 **Install-ShengLiu.command**。安装器会打开终端，自动下载、校验完整 App，并安装到 `~/Applications/ShengLiu.app`。下载阶段需要联网和约 12 GB 临时空间，已有安装会先保留为备份。
 
 随后从 Applications 打开声流，完成麦克风和辅助功能授权。完整 App 随附 Python、两个语音模型和文字整理模型，占用约 3.8 GiB 磁盘，运行本地模式时可以断网。实际识别仍可能有误，尤其是专名和长句。
 
@@ -36,9 +36,9 @@
 完整包以 ZIP 分卷提供。将当前版本所有附件下载到同一目录，在终端运行下面的命令，或使用仓库中的安装脚本自动下载、校验和安装。
 
 ```sh
-cat ShengLiu-v0.1.12-macos-arm64.zip.part* > ShengLiu-v0.1.12-macos-arm64.zip
+cat ShengLiu-v0.1.13-macos-arm64.zip.part* > ShengLiu-v0.1.13-macos-arm64.zip
 shasum -a 256 -c SHA256SUMS
-ditto -x -k ShengLiu-v0.1.12-macos-arm64.zip .
+ditto -x -k ShengLiu-v0.1.13-macos-arm64.zip .
 ```
 
 将解压出的 ShengLiu.app 放到 Applications。应用及安装器尚未经过 Apple 公证，App 采用 ad-hoc 签名，macOS 可能阻止首次打开。请参阅 Apple 的 [安全打开 Mac 应用说明](https://support.apple.com/en-us/102445)。
@@ -46,7 +46,7 @@ ditto -x -k ShengLiu-v0.1.12-macos-arm64.zip .
 也可以在终端下载安装脚本并运行。
 
 ```sh
-curl -fL https://github.com/Essoz/ShengLiu/releases/download/v0.1.12/install-release.sh -o install-release.sh
+curl -fL https://github.com/Essoz/ShengLiu/releases/download/v0.1.13/install-release.sh -o install-release.sh
 bash install-release.sh
 ```
 
@@ -54,7 +54,7 @@ bash install-release.sh
 
 1. 在菜单栏打开声流设置，选择本地识别，保存设置。
 2. 点击目标文本框，按 **⌃⌥空格** 开始录音。
-3. 正常说话。最近一段可能随后续语音修订，停顿时进行本地整理。
+3. 正常说话。浮窗连续显示识别草稿，停顿时进行本地整理，再追加到外部输入框；练习本支持草稿修订。
 4. 再按 **⌃⌥空格**，或点击浮窗的停止按钮，补全并结束。
 
 滚动页面可以继续录音。点击其他位置、手动打字或切换应用会停止写入。浮窗的关闭按钮会先结束当前输入。菜单中可复制最近识别结果。
