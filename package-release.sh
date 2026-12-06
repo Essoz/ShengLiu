@@ -11,7 +11,7 @@ ARCHIVE="ShengLiu-v$VERSION-macos-arm64.zip"
 codesign --verify "$APP"
 ditto -c -k --norsrc --keepParent "$APP" "$OUT/$ARCHIVE"
 cd "$OUT"
-split -b 1900m -d -a 2 "$ARCHIVE" "$ARCHIVE.part"
+split -b 384m -d -a 2 "$ARCHIVE" "$ARCHIVE.part"
 shasum -a 256 "$ARCHIVE" "$ARCHIVE".part* > SHA256SUMS
 cp "$ROOT/install-release.sh" "$OUT/install-release.sh"
 INSTALLER="$ROOT/.build/installer-v$VERSION"
